@@ -452,6 +452,7 @@ def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
     assert torch.isfinite(expected).all()
     assert checkAllclose(actual, expected, rtol=_RTOL, atol=_ATOL) == 0
 
+
 @pytest.mark.skipif(not _on_gfx1201(), reason="gfx1201 selected large-M coverage")
 @pytest.mark.parametrize(
     ("tokens", "expect_large"),
