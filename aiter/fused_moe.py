@@ -2143,7 +2143,7 @@ def _fused_moe_impl(
 
     if (
         not deterministic
-        and block_size_M is None
+        and block_size_M in (None, -1)
         and _can_use_bf16_g1u1_gfx1201_triton_large_m(
         hidden_states=hidden_states,
         w1=w1,

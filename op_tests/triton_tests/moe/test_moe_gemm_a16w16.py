@@ -186,6 +186,23 @@ def _force_validated_gfx1201_target(monkeypatch):
     monkeypatch.setattr(fused_moe_mod, "get_cu_num", lambda: 64)
 
 
+def _mark_public_large_m_backend_selection(monkeypatch):
+    fused_moe_mod = importlib.import_module("aiter.fused_moe")
+    moe_mod = importlib.import_module("aiter.ops.triton.moe.moe_op_gemm_a16w16")
+
+    def large(hidden_states, *args, **kwargs):
+        return torch.full_like(hidden_states, 11)
+
+    def generic(*args, **kwargs):
+        hidden_states = kwargs.get("hidden_states")
+        if hidden_states is None:
+            hidden_states = args[0]
+        return torch.full_like(hidden_states, 22)
+
+    monkeypatch.setattr(moe_mod, "fused_moe_bf16_g1u1_gfx1201_large_m", large)
+    monkeypatch.setattr(fused_moe_mod, "fused_moe_2stages", generic)
+
+
 @dataclass
 class Case:
     m: int
@@ -436,9 +453,19 @@ def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
     assert checkAllclose(actual, expected, rtol=_RTOL, atol=_ATOL) == 0
 
 @pytest.mark.skipif(not _on_gfx1201(), reason="gfx1201 selected large-M coverage")
-@pytest.mark.parametrize("tokens", [1024, 1152, 1544, 1728, 1944, 2048, 2560, 4096])
-def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
+@pytest.mark.parametrize(
+    ("tokens", "expect_large"),
+    [
+        (1023, False),
+        (1024, True),
+        (2048, True),
+        (4096, True),
+        (4097, False),
+    ],
+)
+def test_public_fused_moe_large_m_boundary_selection(monkeypatch, tokens, expect_large):
     _force_validated_gfx1201_target(monkeypatch)
+    _mark_public_large_m_backend_selection(monkeypatch)
     hidden, w1, w2, weights, ids = _make_case_gfx1201(tokens)
 
     actual = fused_moe(
@@ -451,15 +478,9 @@ def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
         quant_type=aiter.QuantType.No,
         dtype=dtypes.bf16,
     )
-    expected = torch_moe(
-        hidden,
-        w1,
-        w2,
-        weights,
-        ids,
-        activation=aiter.ActivationType.Silu,
-    )
-    assert checkAllclose(actual, expected, rtol=_RTOL, atol=_ATOL) == 0
+
+    expected_value = 11 if expect_large else 22
+    assert int(actual[0, 0].item()) == expected_value
 
 
 @pytest.mark.skipif(not _on_gfx1201(), reason="gfx1201 selected large-M coverage")
