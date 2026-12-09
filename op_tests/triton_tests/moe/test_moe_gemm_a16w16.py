@@ -435,6 +435,32 @@ def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
     assert torch.isfinite(expected).all()
     assert checkAllclose(actual, expected, rtol=_RTOL, atol=_ATOL) == 0
 
+@pytest.mark.skipif(not _on_gfx1201(), reason="gfx1201 selected large-M coverage")
+@pytest.mark.parametrize("tokens", [1024, 1152, 1544, 1728, 1944, 2048, 2560, 4096])
+def test_public_fused_moe_bf16_g1u1_selected_large_m(monkeypatch, tokens):
+    _force_validated_gfx1201_target(monkeypatch)
+    hidden, w1, w2, weights, ids = _make_case_gfx1201(tokens)
+
+    actual = fused_moe(
+        hidden,
+        w1,
+        w2,
+        weights,
+        ids,
+        activation=aiter.ActivationType.Silu,
+        quant_type=aiter.QuantType.No,
+        dtype=dtypes.bf16,
+    )
+    expected = torch_moe(
+        hidden,
+        w1,
+        w2,
+        weights,
+        ids,
+        activation=aiter.ActivationType.Silu,
+    )
+    assert checkAllclose(actual, expected, rtol=_RTOL, atol=_ATOL) == 0
+
 
 @pytest.mark.skipif(not _on_gfx1201(), reason="gfx1201 selected large-M coverage")
 def test_public_fused_moe_bf16_g1u1_selected_large_m_output_buffer(monkeypatch):
