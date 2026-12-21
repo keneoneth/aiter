@@ -981,6 +981,7 @@ def _can_use_bf16_g1u1_gfx1201_triton_large_m(
         and runtime_cu_num == policy_cu_num
         and _bf16_g1u1_gfx1201_triton_policy_contains_m(tokens, policy)
         and hidden_states.is_cuda
+        and hidden_states.is_contiguous()
         and w1.is_cuda
         and w2.is_cuda
         and topk_ids.is_cuda
@@ -996,6 +997,8 @@ def _can_use_bf16_g1u1_gfx1201_triton_large_m(
         and topk_weight.dtype == dtypes.fp32
         and topk_ids.ndim == 2
         and topk_weight.shape == topk_ids.shape
+        and topk_ids.is_contiguous()
+        and topk_weight.is_contiguous()
         and topk_ids.shape[1] == policy_topk
         and quant_type == QuantType.No
         and activation == ActivationType.Silu
@@ -1513,6 +1516,15 @@ def _fused_moe_impl(
     if (
         not deterministic
         and block_size_M in (None, -1)
+        and (
+            output is None
+            or (
+                output.shape == (M, model_dim)
+                and output.dtype == dtype
+                and output.device == hidden_states.device
+                and output.stride(-1) == 1
+            )
+        )
         and _can_use_bf16_g1u1_gfx1201_triton_large_m(
             hidden_states=hidden_states,
             w1=w1,

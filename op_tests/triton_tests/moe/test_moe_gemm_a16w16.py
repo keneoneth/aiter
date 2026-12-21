@@ -520,3 +520,7 @@ def test_large_m_gate_rejects_unsupported_modes(monkeypatch):
 
     noncontig_w1 = case["w1"].transpose(1, 2)
     assert not _large_m_gate(**{**case, "w1": noncontig_w1})
+
+    for name in ("hidden_states", "topk_ids", "topk_weight"):
+        noncontiguous = case[name].T.contiguous().T
+        assert not _large_m_gate(**{**case, name: noncontiguous})
